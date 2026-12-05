@@ -170,6 +170,12 @@ class Event:
         if keys.private_key is None:
             raise EventError("A private key is required to sign an event")
         self.pub_key = keys.public_key_hex()
+        from .event_algorithms import select_algorithm
+        try:
+            if select_algorithm(self.pub_key, self.tags.as_list()) != 'schnorr':
+                raise ValueError('Event.sign supports Schnorr only')
+        except ValueError as exc:
+            raise EventError(str(exc)) from exc
         self._id = self.calculate_id()
         self._sig = keys.private_key.sign_schnorr(
             bytes.fromhex(self._id),
@@ -183,6 +189,9 @@ class Event:
         if self.calculate_id() != self._id:
             return False
         try:
+            from .event_algorithms import validate_signature_shape
+            if validate_signature_shape(self.pub_key, self._sig, self.tags.as_list()) != 'schnorr':
+                return False
             return PublicKeyXOnly(bytes.fromhex(self.pub_key)).verify(
                 bytes.fromhex(self._sig), bytes.fromhex(self._id)
             )

@@ -38,8 +38,10 @@ The governing rule is:
 - post-quantum trust policy, private-key persistence or recovery.
 
 The optional [PQ backend](../website/post-quantum-backend.md) provides experimental
-ML-DSA-44 and ML-KEM-768 primitives. Opaque envelopes remain a design proposal.
-Neither layer owns application key-management policy or changes standard Nostr events.
+ML-DSA-44/65/87 and ML-KEM-768 primitives. The shared NIP-PQ draft selector
+validates signed `alg` declarations while preserving untagged Schnorr/ML-DSA-44
+inference. Standard `Event` signing remains Schnorr-only. Opaque envelopes remain
+a design proposal, and neither layer owns application key-management policy.
 
 ## Dependency direction
 

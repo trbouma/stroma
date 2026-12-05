@@ -1,4 +1,4 @@
-"""Experimental fixed-suite PQ primitives; no envelope, discovery or key storage.
+"""Experimental ML-DSA and ML-KEM primitives; no envelope or key storage.
 
 Importing this module never imports oqs or loads a native library. Construction
 requires an explicit trusted library path. The narrow C binding deliberately
@@ -13,6 +13,7 @@ from pathlib import Path
 from threading import RLock
 
 from .errors import StromaError
+from .event_algorithms import ALGORITHMS
 
 WRAPPER_VERSION = "0.16.0.2"
 NATIVE_VERSION = "0.16.0"
@@ -57,7 +58,7 @@ def _message_context(message: bytes, context: bytes) -> None:
 
 
 class PQBackend:
-    """ML-DSA-44 and ML-KEM-768 only, using liboqs 0.16.0.
+    """ML-DSA-44/65/87 and ML-KEM-768, using liboqs 0.16.0.
 
     Install stroma-nostr[pq] and provision liboqs separately. library_path must
     be an absolute path to trusted native code, never a value from a peer.
@@ -66,7 +67,13 @@ class PQBackend:
     Do not share a process with software that overrides that RNG.
     """
 
-    def __init__(self, library_path: str | Path):
+    def __init__(self, library_path: str | Path, *, algorithm: str = "ML-DSA-44"):
+        if algorithm not in ALGORITHMS or algorithm == "schnorr":
+            raise ValueError("unsupported PQ signing algorithm")
+        self.algorithm = algorithm
+        self._sizes = ALGORITHMS[algorithm]
+        self._prefix = "OQS_SIG_" + algorithm.lower().replace('-', '_')
+        self._backends = {}
         try:
             version = metadata.version("liboqs-python")
         except metadata.PackageNotFoundError:
@@ -86,9 +93,9 @@ class PQBackend:
                     raise PQBackendUnavailable(f"PQ support requires native liboqs {NATIVE_VERSION}")
                 p, n = ct.c_void_p, ct.c_size_t
                 signatures = {
-                    "OQS_SIG_ml_dsa_44_keypair": [p, p],
-                    "OQS_SIG_ml_dsa_44_sign_with_ctx_str": [p, ct.POINTER(n), p, n, p, n, p],
-                    "OQS_SIG_ml_dsa_44_verify_with_ctx_str": [p, n, p, n, p, n, p],
+                    self._prefix + "_keypair": [p, p],
+                    self._prefix + "_sign_with_ctx_str": [p, ct.POINTER(n), p, n, p, n, p],
+                    self._prefix + "_verify_with_ctx_str": [p, n, p, n, p, n, p],
                     "OQS_KEM_ml_kem_768_keypair": [p, p],
                     "OQS_KEM_ml_kem_768_encaps": [p, p, p],
                     "OQS_KEM_ml_kem_768_decaps": [p, p, p],
@@ -100,9 +107,19 @@ class PQBackend:
                 lib.OQS_init()
         except (OSError, AttributeError) as exc:
             raise PQBackendUnavailable(
-                "Cannot load the requested liboqs with ML-DSA-44 and ML-KEM-768 enabled"
+                f"Cannot load the requested liboqs with {algorithm} and ML-KEM-768 enabled"
             ) from exc
         self._lib = lib
+        self.library_path = path
+
+    def for_algorithm(self, algorithm: str) -> PQBackend:
+        """Select only a known scheme, using the same trusted native library."""
+        if algorithm == self.algorithm:
+            return self
+        with _LOCK:
+            if algorithm not in self._backends:
+                self._backends[algorithm] = PQBackend(self.library_path, algorithm=algorithm)
+            return self._backends[algorithm]
 
     def _call(self, name: str, *args) -> None:
         if getattr(self._lib, name)(*args) != 0:
@@ -118,34 +135,36 @@ class PQBackend:
             ct.memset(secret, 0, secret_size)
 
     def generate_signing_keypair(self) -> PQKeyPair:
-        return self._keypair("OQS_SIG_ml_dsa_44_keypair", 1312, 2560)
+        return self._keypair(self._prefix + "_keypair", self._sizes.public_bytes, self._sizes.secret_bytes)
 
     def generate_kem_keypair(self) -> PQKeyPair:
         return self._keypair("OQS_KEM_ml_kem_768_keypair", 1184, 2400)
 
     def sign(self, message: bytes, secret_key: bytes, *, context: bytes) -> bytes:
-        """Randomized ordinary ML-DSA-44; explicit context, not prehash mode."""
+        """Randomized ordinary ML-DSA; explicit context, not prehash mode."""
         _message_context(message, context)
-        _bytes(secret_key, "secret_key", 2560)
-        secret = ct.create_string_buffer(secret_key, 2560)
-        signature, size = ct.create_string_buffer(2420), ct.c_size_t()
+        sizes = self._sizes
+        _bytes(secret_key, "secret_key", sizes.secret_bytes)
+        secret = ct.create_string_buffer(secret_key, sizes.secret_bytes)
+        signature, size = ct.create_string_buffer(sizes.signature_bytes), ct.c_size_t()
         try:
             with _LOCK:
-                self._call("OQS_SIG_ml_dsa_44_sign_with_ctx_str", signature, ct.byref(size),
+                self._call(self._prefix + "_sign_with_ctx_str", signature, ct.byref(size),
                            message, len(message), context, len(context), secret)
-            if size.value != 2420:
-                raise PQOperationError("Unexpected ML-DSA-44 signature size")
+            if size.value != sizes.signature_bytes:
+                raise PQOperationError("Unexpected ML-DSA signature size")
             return signature.raw
         finally:
-            ct.memset(secret, 0, 2560)
+            ct.memset(secret, 0, sizes.secret_bytes)
 
     def verify(self, message: bytes, signature: bytes, public_key: bytes, *, context: bytes) -> bool:
         """Return False for invalid signatures; reject malformed inputs first."""
         _message_context(message, context)
-        _bytes(signature, "signature", 2420)
-        _bytes(public_key, "public_key", 1312)
+        sizes = self._sizes
+        _bytes(signature, "signature", sizes.signature_bytes)
+        _bytes(public_key, "public_key", sizes.public_bytes)
         with _LOCK:
-            return self._lib.OQS_SIG_ml_dsa_44_verify_with_ctx_str(
+            return getattr(self._lib, self._prefix + "_verify_with_ctx_str")(
                 message, len(message), signature, len(signature), context, len(context), public_key
             ) == 0
 

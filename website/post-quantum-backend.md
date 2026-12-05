@@ -1,6 +1,6 @@
 # Optional Post Quantum Backend
 
-Stroma offers experimental ML-DSA-44 signatures and ML-KEM-768 key establishment
+Stroma offers experimental ML-DSA-44/65/87 signatures and ML-KEM-768 key establishment
 through `stroma.pq`. This is a primitive adapter, not the proposed HPKE envelope
 or a production security certification. Existing Nostr features are unchanged.
 
@@ -57,7 +57,33 @@ as a keyword, may be empty, and is limited to 255 bytes. Messages are limited to
 1 MiB at this primitive layer. Inputs must be `bytes` with exact fixed key,
 signature and encapsulation lengths. Malformed inputs raise `TypeError` or
 `ValueError`; invalid signatures return `False`; native failures raise
-`PQOperationError`. No algorithm selector is exposed.
+`PQOperationError`. The default signing scheme remains ML-DSA-44. Select another
+explicitly with `PQBackend(path, algorithm="ML-DSA-87")` or
+`pq.for_algorithm("ML-DSA-65")`; missing native symbols fail without fallback.
+Build additional schemes with
+`OQS_MINIMAL_BUILD=SIG_ml_dsa_44;SIG_ml_dsa_65;SIG_ml_dsa_87;KEM_ml_kem_768`.
+
+## Signed event algorithm selection
+
+`stroma.event_algorithms.select_algorithm(pubkey, tags)` implements the NIP-PQ
+draft rule shared by PQRelay and Spurline. With no `alg` tag, only exact 32-byte
+Schnorr and 1,312-byte ML-DSA-44 public keys are inferred. A present tag must be
+exactly `["alg", name]`, occur once, and name `schnorr`, `ML-DSA-44`,
+`ML-DSA-65`, or `ML-DSA-87`. Its key/signature sizes must match. No fallback is
+allowed for unknown, malformed, duplicate or mismatched declarations.
+
+`validate_signature_shape(pubkey, sig, tags)` additionally checks signature
+encoding and size. These helpers do not verify cryptographic signatures or
+authorize a key. Event adapters must recompute the event ID and verify the
+selected signature over its raw bytes with an empty ML-DSA context. The tag
+is covered by the unchanged canonical event serialization. Existing untagged
+events and IDs remain valid; do not rewrite stored events to add tags.
+
+The ordinary `Event` API remains Schnorr-only, permits an explicit `schnorr`
+tag, and rejects other or malformed declarations. PQ event adapters use the
+shared selector and explicit backend; they are separate from Stroma's proposed
+encrypted envelope. An existing application that used `alg` for unrelated data
+must account for the new reserved tag behavior.
 
 ML-KEM implicit rejection can return a different secret for an invalid
 encapsulation without raising an error. Decapsulation alone is not authentication.

@@ -71,6 +71,7 @@ def test_missing_algorithm_symbols(monkeypatch):
 
 def test_malformed_inputs_never_reach_native():
     backend = object.__new__(pq.PQBackend)
+    backend._sizes = pq.ALGORITHMS['ML-DSA-44']
     backend._lib = Mock()
     cases = [
         lambda: backend.sign(b"a", b"", context=b""),
@@ -122,6 +123,20 @@ def test_native_roundtrips_and_tampering(backend):
     assert backend.decapsulate(bytes([enc[0] ^ 1]) + enc[1:], kem.secret_key) != shared
     other = backend.generate_kem_keypair()
     assert backend.decapsulate(enc, other.secret_key) != shared
+
+
+@pytest.mark.parametrize('algorithm', ['ML-DSA-65', 'ML-DSA-87'])
+def test_additional_native_algorithms(backend, algorithm):
+    selected = backend.for_algorithm(algorithm)
+    assert backend.for_algorithm(algorithm) is selected
+    pair = selected.generate_signing_keypair()
+    signature = selected.sign(b'event digest', pair.secret_key, context=b'')
+    assert len(signature) == pq.ALGORITHMS[algorithm].signature_bytes
+    assert selected.verify(b'event digest', signature, pair.public_key, context=b'')
+    assert not selected.verify(b'changed', signature, pair.public_key, context=b'')
+    assert not selected.verify(b'event digest', signature, pair.public_key, context=b'wrong')
+    with pytest.raises(ValueError):
+        backend.verify(b'event digest', signature, pair.public_key, context=b'')
 
 
 def test_native_fixtures(backend):
