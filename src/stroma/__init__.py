@@ -11,6 +11,7 @@ from .errors import (
     StromaError,
 )
 from .events import Event, EventTags
+from .event_signing import sign_pq_event, validate_signed_event
 from .fips import fips_ipv6_address
 from .keys import Keys
 from .nip19 import Entities, UnknownEntity
@@ -22,6 +23,8 @@ from .signing import BasicKeySigner, Signer
 from .compat import Client, ClientPool, DeduplicateAcceptor, util_funcs
 
 __all__ = [
+    "sign_pq_event",
+    "validate_signed_event",
     "CURVE_ORDER",
     "CurvePoint",
     "BasicKeySigner",

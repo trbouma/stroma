@@ -118,7 +118,7 @@ class Event:
         )
 
     @staticmethod
-    def load(event_data: str | dict[str, Any], validate: bool = False) -> "Event | None":
+    def load(event_data: str | dict[str, Any], validate: bool = False, *, pq_backend=None) -> "Event | None":
         if isinstance(event_data, str):
             try:
                 event_data = json.loads(event_data)
@@ -126,6 +126,12 @@ class Event:
                 raise EventError("Event is not valid JSON") from exc
         if not isinstance(event_data, dict):
             raise EventError("Event must be a mapping")
+        if validate and pq_backend is not None:
+            from .event_signing import validate_signed_event
+            try:
+                validate_signed_event(event_data, pq_backend=pq_backend)
+            except EventError:
+                return None
         event = Event(
             id=event_data.get("id"),
             sig=event_data.get("sig"),
@@ -135,7 +141,7 @@ class Event:
             pub_key=event_data.get("pubkey"),
             created_at=event_data.get("created_at"),
         )
-        return event if not validate or event.is_valid() else None
+        return event if not validate or pq_backend is not None or event.is_valid() else None
 
     @property
     def id(self) -> str:
@@ -183,7 +189,28 @@ class Event:
         ).hex()
         return self._sig
 
-    def is_valid(self) -> bool:
+    def sign_pq(self, *, public_key: str, secret_key: bytes, backend) -> str:
+        """Explicit opt-in PQ signing; ordinary sign() remains Schnorr-only."""
+        from .event_signing import sign_pq_event
+        signed = sign_pq_event(dict(kind=self.kind, created_at=int(self.created_at),
+            tags=self.tags.as_list(), content=self.content), public_key=public_key,
+            secret_key=secret_key, backend=backend)
+        self.pub_key, self._id, self._sig = signed['pubkey'], signed['id'], signed['sig']
+        self.tags = EventTags(signed['tags'])
+        return self._sig
+
+    def is_valid(self, *, pq_backend=None) -> bool:
+        if pq_backend is not None:
+            from .event_signing import validate_signed_event
+            try:
+                if self._id is None or self._sig is None:
+                    return False
+                data = self.data()
+                data['created_at'] = int(self.created_at)
+                validate_signed_event(data, pq_backend=pq_backend)
+                return True
+            except (EventError, ValueError, TypeError):
+                return False
         if self.pub_key is None or self._id is None or self._sig is None:
             return False
         if self.calculate_id() != self._id:

@@ -40,7 +40,11 @@ The governing rule is:
 The optional [PQ backend](../website/post-quantum-backend.md) provides experimental
 ML-DSA-44/65/87 and ML-KEM-768 primitives. The shared NIP-PQ draft selector
 validates signed `alg` declarations while preserving untagged Schnorr/ML-DSA-44
-inference. Standard `Event` signing remains Schnorr-only. Opaque envelopes remain
+inference. Public `sign_pq_event` and `validate_signed_event` functions own generic
+event hashing and signature verification. `Event.sign_pq()` and backend-enabled
+validation are explicit opt-ins; standard `Event.sign()` remains Schnorr-only.
+Relay admission policy, witness receipt schemas, authorization, and key files
+remain in applications. Opaque envelopes remain
 a design proposal, and neither layer owns application key-management policy.
 
 ## Dependency direction

@@ -79,11 +79,53 @@ selected signature over its raw bytes with an empty ML-DSA context. The tag
 is covered by the unchanged canonical event serialization. Existing untagged
 events and IDs remain valid; do not rewrite stored events to add tags.
 
-The ordinary `Event` API remains Schnorr-only, permits an explicit `schnorr`
-tag, and rejects other or malformed declarations. PQ event adapters use the
-shared selector and explicit backend; they are separate from Stroma's proposed
-encrypted envelope. An existing application that used `alg` for unrelated data
-must account for the new reserved tag behavior.
+Default `Event.sign()` and validation remain Schnorr-only. Generic PQ event
+construction and verification are now public opt-in APIs, separate from the
+proposed encrypted envelope. An existing application that used `alg` for
+unrelated data must account for the reserved tag behavior.
+
+## Public event API
+
+```python
+from stroma import Event, sign_pq_event, validate_signed_event
+from stroma.pq import PQBackend
+
+backend = PQBackend('/absolute/path/to/liboqs.so', algorithm='ML-DSA-44')
+keys = backend.generate_signing_keypair()
+record = sign_pq_event(
+    {'kind': 1, 'created_at': 1796600000, 'tags': [], 'content': 'Example'},
+    public_key=keys.public_key.hex(), secret_key=keys.secret_key, backend=backend,
+)
+algorithm = validate_signed_event(record, pq_backend=backend)
+event = Event.load(record, validate=True, pq_backend=backend)
+assert event is not None and event.is_valid(pq_backend=backend)
+```
+
+`sign_pq_event` returns a new dictionary and never mutates its input. Public keys
+are lowercase hex, private keys are bytes, and the explicitly supplied backend
+selects the signing algorithm. Untagged ML-DSA-44 remains untagged. ML-DSA-65/87
+get their required tag when none is present. Existing tags are never rewritten;
+conflicting or malformed declarations fail. The generated signature is verified
+before return, catching mismatched public/private keys.
+
+`validate_signed_event` checks raw fields, canonical ID, declared algorithm and
+signature, returning the algorithm name or raising `EventError`. It accepts
+classical events without a PQ backend. No supplied backend means PQ rejection,
+never automatic library discovery. It imposes wire kind bounds (0..65535) and
+nonnegative signed-64-bit timestamp bounds, but no wall-clock arrival policy.
+Consumers still own input byte limits, rate limits, payload semantics and trust.
+
+For mutable event objects, `event.sign_pq(public_key=..., secret_key=..., backend=...)`
+updates the event and returns its signature. `Event.load(..., validate=True,
+pq_backend=...)` validates raw input before constructor coercion and returns
+`None` for invalid events. `is_valid(pq_backend=...)` returns a boolean.
+Do not use unvalidated `Event.load()` constructor coercions as a substitute for
+raw wire validation. Existing default `Event` behavior remains compatible.
+
+No receipt, witness authorization, key persistence or encryption policy is
+included. Spurline and PQRelay use these event APIs and retain their respective
+relay policies and storage adapters. Importing the public API does not load
+native PQ code or install anything.
 
 ML-KEM implicit rejection can return a different secret for an invalid
 encapsulation without raising an error. Decapsulation alone is not authentication.
