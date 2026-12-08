@@ -31,7 +31,8 @@ and local persistence. Blossom support is a client transport, not a storage serv
 
 ## Optional post quantum primitives
 
-The experimental `stroma.pq` adapter supports ML-DSA-44/65/87 and ML-KEM-768.
+The experimental `stroma.pq` adapter supports ML-DSA-44/65/87, all twelve
+pure SLH-DSA SHA2/SHAKE parameter sets, and ML-KEM-768.
 The shared `stroma.event_algorithms` selector supports signed `alg` tags while
 preserving untagged Schnorr/ML-DSA-44 inference.
 Public `sign_pq_event` and `validate_signed_event` APIs now own generic PQ event

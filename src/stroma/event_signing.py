@@ -24,7 +24,7 @@ def _payload(event):
 
 def _backend(backend, algorithm):
     if backend is None:
-        raise EventError('ML-DSA requires an explicit PQ backend')
+        raise EventError('PQ signatures require an explicit PQ backend')
     selected = backend if backend.algorithm == algorithm else backend.for_algorithm(algorithm)
     if selected.algorithm != algorithm:
         raise EventError('PQ backend does not match event algorithm')
@@ -61,7 +61,7 @@ def sign_pq_event(event, *, public_key, secret_key, backend):
     """Return a signed copy using backend.algorithm; inputs are never mutated.
 
     Public keys are lowercase hex; secrets are bytes. Untagged ML-DSA-44 stays
-    untagged. Required ML-DSA-65/87 tags are added only when no alg tag exists.
+    untagged. Other PQ algorithms get a required tag only when none exists.
     Existing declarations are authoritative and never rewritten or downgraded.
     """
     try:

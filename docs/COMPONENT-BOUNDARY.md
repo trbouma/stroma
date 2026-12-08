@@ -38,7 +38,7 @@ The governing rule is:
 - post-quantum trust policy, private-key persistence or recovery.
 
 The optional [PQ backend](../website/post-quantum-backend.md) provides experimental
-ML-DSA-44/65/87 and ML-KEM-768 primitives. The shared NIP-PQ draft selector
+ML-DSA-44/65/87, pure SLH-DSA, and ML-KEM-768 primitives. The shared NIP-PQ draft selector
 validates signed `alg` declarations while preserving untagged Schnorr/ML-DSA-44
 inference. Public `sign_pq_event` and `validate_signed_event` functions own generic
 event hashing and signature verification. `Event.sign_pq()` and backend-enabled

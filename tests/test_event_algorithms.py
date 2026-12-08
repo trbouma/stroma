@@ -13,6 +13,10 @@ def test_explicit_selection_and_sizes(name):
         validate_signature_shape(public, signature[:-2], [['alg', name]])
     if name in ('schnorr', 'ML-DSA-44'):
         assert select_algorithm(public, []) == name
+    elif sizes.public_bytes == 32:
+        assert select_algorithm(public, []) == 'schnorr'
+        with pytest.raises(ValueError):
+            validate_signature_shape(public, signature, [])
     else:
         with pytest.raises(ValueError):
             select_algorithm(public, [])

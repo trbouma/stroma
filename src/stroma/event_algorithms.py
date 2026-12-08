@@ -15,6 +15,12 @@ ALGORITHMS = MappingProxyType({
     "ML-DSA-44": SignatureAlgorithm(1312, 2560, 2420),
     "ML-DSA-65": SignatureAlgorithm(1952, 4032, 3309),
     "ML-DSA-87": SignatureAlgorithm(2592, 4896, 4627),
+    **{f"SLH-DSA-{hash_name}-{parameter}": SignatureAlgorithm(public, public * 2, signature)
+       for hash_name in ("SHA2", "SHAKE")
+       for parameter, public, signature in (
+           ("128s", 32, 7856), ("128f", 32, 17088),
+           ("192s", 48, 16224), ("192f", 48, 35664),
+           ("256s", 64, 29792), ("256f", 64, 49856))},
 })
 
 

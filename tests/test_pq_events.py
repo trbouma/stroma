@@ -6,6 +6,7 @@ import sys
 import pytest
 
 from stroma import Event, EventError, Keys, sign_pq_event, validate_signed_event
+from stroma.event_algorithms import ALGORITHMS
 
 
 def test_public_import_does_not_load_pq():
@@ -28,7 +29,7 @@ def test_classical_public_validation():
             validate_signed_event(dict(event.data(), **update))
 
 
-@pytest.fixture(params=['ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87'])
+@pytest.fixture(params=[name for name in ALGORITHMS if name != 'schnorr'])
 def backend(request):
     path = os.getenv('STROMA_TEST_LIBOQS')
     if not path:
@@ -55,6 +56,9 @@ def test_native_pq_event_round_trip(backend):
         assert event['tags'] == original['tags']
     else:
         assert event['tags'][-1] == ['alg', backend.algorithm]
+        # Never infer SLH-DSA from key length (128-bit sets overlap Schnorr).
+        with pytest.raises(EventError):
+            validate_signed_event(dict(event, tags=original['tags']), pq_backend=backend)
     with pytest.raises(EventError):
         validate_signed_event(event)
     for update in ({'content': 'tampered'}, {'sig': '00' * (len(event['sig']) // 2)},
@@ -87,3 +91,14 @@ def test_explicit_tags_and_wrong_keys(backend):
         bad = dict(signed, sig=backend.sign(message, pair.secret_key, context=context).hex())
         with pytest.raises(EventError):
             validate_signed_event(bad, pq_backend=backend)
+
+
+def test_slh_native_symbols_are_explicit():
+    from stroma.pq import PQBackend, PQBackendUnavailable
+    path = os.getenv('STROMA_TEST_LEGACY_LIBOQS')
+    if not path:
+        pytest.skip('Set STROMA_TEST_LEGACY_LIBOQS to an ML-DSA-only build')
+    backend = PQBackend(path)
+    with pytest.raises(PQBackendUnavailable):
+        backend.for_algorithm('SLH-DSA-SHA2-128f')
+    assert backend.algorithm == 'ML-DSA-44'

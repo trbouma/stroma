@@ -1,6 +1,6 @@
 # Optional Post Quantum Backend
 
-Stroma offers experimental ML-DSA-44/65/87 signatures and ML-KEM-768 key establishment
+Stroma offers experimental ML-DSA-44/65/87 and SLH-DSA signatures and ML-KEM-768 key establishment
 through `stroma.pq`. This is a primitive adapter, not the proposed HPKE envelope
 or a production security certification. Existing Nostr features are unchanged.
 
@@ -52,7 +52,7 @@ recipient_secret = pq.decapsulate(encapsulation, recipient.secret_key)
 assert sender_secret == recipient_secret
 ```
 
-Signing uses randomized ordinary ML-DSA, not prehash mode. Context is mandatory
+Signing uses randomized ordinary ML-DSA or pure SLH-DSA, not prehash mode. Context is mandatory
 as a keyword, may be empty, and is limited to 255 bytes. Messages are limited to
 1 MiB at this primitive layer. Inputs must be `bytes` with exact fixed key,
 signature and encapsulation lengths. Malformed inputs raise `TypeError` or
@@ -69,13 +69,13 @@ Build additional schemes with
 draft rule shared by PQRelay and Spurline. With no `alg` tag, only exact 32-byte
 Schnorr and 1,312-byte ML-DSA-44 public keys are inferred. A present tag must be
 exactly `["alg", name]`, occur once, and name `schnorr`, `ML-DSA-44`,
-`ML-DSA-65`, or `ML-DSA-87`. Its key/signature sizes must match. No fallback is
+`ML-DSA-65`, `ML-DSA-87`, or an SLH-DSA name below. Its key/signature sizes must match. No fallback is
 allowed for unknown, malformed, duplicate or mismatched declarations.
 
 `validate_signature_shape(pubkey, sig, tags)` additionally checks signature
 encoding and size. These helpers do not verify cryptographic signatures or
 authorize a key. Event adapters must recompute the event ID and verify the
-selected signature over its raw bytes with an empty ML-DSA context. The tag
+selected signature over its raw bytes with an empty context. The tag
 is covered by the unchanged canonical event serialization. Existing untagged
 events and IDs remain valid; do not rewrite stored events to add tags.
 
@@ -104,7 +104,7 @@ assert event is not None and event.is_valid(pq_backend=backend)
 `sign_pq_event` returns a new dictionary and never mutates its input. Public keys
 are lowercase hex, private keys are bytes, and the explicitly supplied backend
 selects the signing algorithm. Untagged ML-DSA-44 remains untagged. ML-DSA-65/87
-get their required tag when none is present. Existing tags are never rewritten;
+and all SLH-DSA profiles get their required tag when none is present. Existing tags are never rewritten;
 conflicting or malformed declarations fail. The generated signature is verified
 before return, catching mismatched public/private keys.
 
@@ -132,6 +132,49 @@ encapsulation without raising an error. Decapsulation alone is not authenticatio
 Never use the raw secret directly as an encryption key: use a reviewed protocol
 with KDF, authenticated encryption and sender authentication. The proposed Stroma
 envelope has not yet been implemented or independently validated.
+
+## SLH-DSA event profiles
+
+The experimental extension supports all twelve pure FIPS 205 parameter sets:
+`SLH-DSA-SHA2-{128s,128f,192s,192f,256s,256f}` and
+`SLH-DSA-SHAKE-{128s,128f,192s,192f,256s,256f}`. Names are case-sensitive;
+for example, `SLH-DSA-SHA2-128f`. Legacy SPHINCS+ and HashSLH-DSA are not aliases.
+See [FIPS 205](https://csrc.nist.gov/pubs/fips/205/final) and
+[liboqs algorithm details](https://openquantumsafe.org/liboqs/algorithms/sig/slh-dsa.html).
+
+| Parameter (SHA2 or SHAKE) | Public key bytes | Secret key bytes | Signature bytes |
+| --- | ---: | ---: | ---: |
+| 128s | 32 | 64 | 7,856 |
+| 128f | 32 | 64 | 17,088 |
+| 192s | 48 | 96 | 16,224 |
+| 192f | 48 | 96 | 35,664 |
+| 256s | 64 | 128 | 29,792 |
+| 256f | 64 | 128 | 49,856 |
+
+Every SLH-DSA event MUST carry exactly one `alg` tag. A 32-byte untagged public
+key still selects Schnorr; signature size does not override this rule. The
+unchanged canonical event ID includes the tag. Sign its raw 32 digest bytes
+with pure SLH-DSA and an empty context, not the hexadecimal ID, serialized JSON,
+HashSLH-DSA, or an application-selected context. Verification follows the same
+profile. Existing Schnorr/ML-DSA events and defaults are unchanged.
+
+```python
+backend = PQBackend('/absolute/path/to/liboqs.dylib', algorithm='SLH-DSA-SHA2-128f')
+```
+
+Use the existing `sign_pq_event` / `validate_signed_event` APIs. For native builds,
+append `SIG_slh_dsa_pure_sha2_128f` to `OQS_MINIMAL_BUILD` (and the corresponding
+lowercase name for each additional parameter set). Retain ML-KEM-768, required
+by this primitive adapter, and ML-DSA-44 for existing consumers' default backend.
+Only selected native symbols are loaded; missing schemes fail closed rather
+than falling back. Existing ML-DSA-only builds continue to work for ML-DSA.
+
+SLH-DSA is opt-in, not a replacement for existing deployed keys. Signatures
+are substantially larger and signing can be slower, particularly the `s`
+variants. Hex encoding doubles signature wire size. Bound relay message sizes,
+queues, and concurrency; qualify performance on target hardware before enabling
+high-volume witness issuance. This is experimental integration, not a claim of
+independent audit, side-channel assurance, or FIPS module certification.
 
 ## Key handling and concurrency
 

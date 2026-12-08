@@ -1,4 +1,4 @@
-"""Experimental ML-DSA and ML-KEM primitives; no envelope or key storage.
+"""Experimental ML-DSA, SLH-DSA and ML-KEM primitives; no key storage.
 
 Importing this module never imports oqs or loads a native library. Construction
 requires an explicit trusted library path. The narrow C binding deliberately
@@ -54,11 +54,11 @@ def _message_context(message: bytes, context: bytes) -> None:
     if len(message) > MAX_MESSAGE_BYTES:
         raise ValueError("message exceeds 1 MiB primitive limit")
     if len(context) > 255:
-        raise ValueError("ML-DSA context exceeds 255 bytes")
+        raise ValueError("signature context exceeds 255 bytes")
 
 
 class PQBackend:
-    """ML-DSA-44/65/87 and ML-KEM-768, using liboqs 0.16.0.
+    """ML-DSA, pure SLH-DSA and ML-KEM-768, using liboqs 0.16.0.
 
     Install stroma-nostr[pq] and provision liboqs separately. library_path must
     be an absolute path to trusted native code, never a value from a peer.
@@ -73,6 +73,8 @@ class PQBackend:
         self.algorithm = algorithm
         self._sizes = ALGORITHMS[algorithm]
         self._prefix = "OQS_SIG_" + algorithm.lower().replace('-', '_')
+        if algorithm.startswith('SLH-DSA-'):
+            self._prefix = self._prefix.replace('slh_dsa_', 'slh_dsa_pure_', 1)
         self._backends = {}
         try:
             version = metadata.version("liboqs-python")
@@ -141,7 +143,7 @@ class PQBackend:
         return self._keypair("OQS_KEM_ml_kem_768_keypair", 1184, 2400)
 
     def sign(self, message: bytes, secret_key: bytes, *, context: bytes) -> bytes:
-        """Randomized ordinary ML-DSA; explicit context, not prehash mode."""
+        """Randomized pure signature scheme; explicit context, not prehash mode."""
         _message_context(message, context)
         sizes = self._sizes
         _bytes(secret_key, "secret_key", sizes.secret_bytes)
