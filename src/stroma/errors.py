@@ -27,3 +27,11 @@ class RelayError(StromaError, RuntimeError):
 
 class RelayRejectedError(RelayError):
     """A relay explicitly rejected a published event."""
+
+
+class RelayAuthenticationError(RelayError):
+    """Relay authentication is required, failed, or could not complete."""
+
+
+class RelayAuthorizationError(RelayError):
+    """A relay explicitly denied access to an operation (restricted)."""

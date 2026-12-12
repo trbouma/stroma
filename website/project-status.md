@@ -16,6 +16,8 @@ the active Nostr implementation inside Safebox Acorn.
 - NIP-59 wrapping with explicit timestamp and rumour-kind policies;
 - NIP-40 expiration tags;
 - relay publish acknowledgements and EOSE queries;
+- optional [NIP-42 relay authentication](relay-authentication.md), with signer-aware
+  compatibility adapters and explicit access errors; Acorn integration remains separate;
 - relay-pool quorum and deduplication behavior;
 - stable protocol error types.
 - optional `pq` packaging and the experimental `stroma.pq.PQBackend` adapter;

@@ -16,7 +16,7 @@ Its API is intentionally narrower than a general-purpose Nostr client library.
 | NIP-44 | Authenticated version 2 encryption and extended-length payloads |
 | NIP-59 | Rumour, seal, and ephemeral gift-wrap construction and validation with zero timestamp jitter |
 | NIP-40 | Optional expiration metadata on gift wraps |
-| Relay operations | Publish acknowledgements, queries, EOSE, timeouts, and pooling |
+| Relay operations | Publish acknowledgements, queries, EOSE, timeouts, pooling and optional [NIP-42 authentication](relay-authentication.md) |
 | Blossom pool | Digest-verified retrieval and multi-server upload confirmation |
 | Optional PQ backend | Experimental ML-DSA-44 signing/verification and ML-KEM-768 encapsulation/decapsulation through `stroma.pq.PQBackend` |
 

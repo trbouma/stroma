@@ -22,6 +22,8 @@ The governing rule is:
 - NIP-59 envelope construction and inspection;
 - NIP-40 expiration metadata on envelopes;
 - filters, relay messages, publication acknowledgements, and EOSE handling;
+- optional connection-scoped NIP-42 AUTH using an application-supplied signer,
+  bounded retries, and distinct authentication/authorization errors;
 - bounded async connection cleanup;
 - Blossom byte retrieval, SHA-256 verification, upload authorization, and replication outcomes;
 - stable protocol-specific errors.

@@ -22,6 +22,8 @@ records, application schemas, and business rules remain outside Stroma.
 - NIP-59 gift wrapping with a fixed zero-jitter timestamp policy;
 - NIP-40 expiration tags on gift wraps;
 - operation-scoped relay publishing, acknowledgement, and querying;
+- optional [NIP-42 authentication](website/relay-authentication.md), with explicit
+  signer configuration, required-auth queries, and typed access failures;
 - relay-pool quorum publishing and deduplicated querying.
 - Blossom digest-verified retrieval and multi-server storage confirmation.
 

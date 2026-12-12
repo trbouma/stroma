@@ -7,11 +7,13 @@ normal query and publish operations remain operation-scoped and bounded.
 from __future__ import annotations
 
 import asyncio
+import warnings
 from datetime import datetime
 from typing import Any, Callable, Iterable
 
 from .events import Event
 from .relay import RelayClient, RelayPool
+from .signing import Signer
 
 
 class util_funcs:
@@ -40,17 +42,24 @@ class DeduplicateAcceptor:
 class Client:
     """One-relay compatibility client with bounded operation methods."""
 
-    def __init__(self, url: str, *, timeout: float = 10.0, **_: Any) -> None:
+    def __init__(self, url: str, *, timeout: float = 10.0,
+                 signer: Signer | None = None, require_auth: bool = False, **_: Any) -> None:
         self.url = url
         self.timeout = float(timeout)
+        self.signer = signer
+        self.require_auth = require_auth
+        if require_auth and signer is None:
+            raise ValueError("require_auth needs a signer")
         self._ended = asyncio.Event()
 
     async def query(self, filters, **_: Any) -> list[Event]:
-        return await RelayClient(self.url, timeout=self.timeout).query(filters)
+        return await RelayClient(self.url, timeout=self.timeout, signer=self.signer,
+                                 require_auth=self.require_auth).query(filters)
 
     def publish(self, event: Event):
         return asyncio.create_task(
-            RelayClient(self.url, timeout=self.timeout).publish(event)
+            RelayClient(self.url, timeout=self.timeout, signer=self.signer,
+                        require_auth=self.require_auth).publish(event)
         )
 
     async def run(self) -> None:
@@ -86,6 +95,8 @@ class ClientPool:
         on_eose: Callable | None = None,
         on_notice: Callable | None = None,
         on_auth: Callable | None = None,
+        signer: Signer | None = None,
+        require_auth: bool = False,
         **_: Any,
     ) -> None:
         if isinstance(clients, (str, Client)):
@@ -105,6 +116,20 @@ class ClientPool:
         self.on_eose = on_eose
         self.on_notice = on_notice
         self.on_auth = on_auth
+        if on_auth is not None:
+            warnings.warn("on_auth is not a transport hook; use signer= and require_auth= instead",
+                          DeprecationWarning, stacklevel=2)
+        # A single pool represents one principal. Do not silently discard a
+        # per-Client signer or combine several wallet identities in one pool.
+        configured = [c.signer for c in self.clients if c.signer is not None]
+        if signer is None and configured:
+            signer = configured[0]
+        if any(value is not signer for value in configured):
+            raise ValueError("Use separate pools for different authentication signers")
+        self.signer = signer
+        self.require_auth = require_auth or any(c.require_auth for c in self.clients)
+        if self.require_auth and signer is None:
+            raise ValueError("require_auth needs a signer")
         self._ended = asyncio.Event()
         self._publish_tasks: set[asyncio.Task] = set()
 
@@ -121,11 +146,14 @@ class ClientPool:
         return await RelayPool(
             self.relays,
             timeout=timeout or self.timeout,
+            signer=self.signer,
+            require_auth=self.require_auth,
         ).query(filters or {})
 
     def publish(self, event: Event):
         task = asyncio.create_task(
-            RelayPool(self.relays, timeout=self.timeout).publish(event)
+            RelayPool(self.relays, timeout=self.timeout, signer=self.signer,
+                      require_auth=self.require_auth).publish(event)
         )
         self._publish_tasks.add(task)
         return task

@@ -43,6 +43,7 @@ nav:
       - Optional Post Quantum Design: post-quantum-design.md
   - Use Stroma:
       - Getting Started: getting-started.md
+      - Relay Authentication: relay-authentication.md
       - secp256k1 Curve Primitives: curve-primitives.md
       - Using Key Tweaks: key-tweaking-guide.md
       - Optional Post Quantum Backend: post-quantum-backend.md

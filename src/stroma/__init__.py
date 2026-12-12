@@ -8,6 +8,8 @@ from .errors import (
     KeyError,
     RelayError,
     RelayRejectedError,
+    RelayAuthenticationError,
+    RelayAuthorizationError,
     StromaError,
 )
 from .events import Event, EventTags
@@ -53,6 +55,8 @@ __all__ = [
     "RelayError",
     "RelayPool",
     "RelayRejectedError",
+    "RelayAuthenticationError",
+    "RelayAuthorizationError",
     "Signer",
     "StromaError",
     "UnknownEntity",
