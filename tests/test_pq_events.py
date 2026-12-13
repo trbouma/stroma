@@ -9,6 +9,33 @@ from stroma import Event, EventError, Keys, sign_pq_event, validate_signed_event
 from stroma.event_algorithms import ALGORITHMS
 
 
+@pytest.mark.parametrize('name', ['schnorr', 'ML-DSA-44', 'SLH-DSA-SHA2-128f'])
+def test_historical_verification_is_explicit(name):
+    backend = None
+    tags = [] if name == 'ML-DSA-44' else [['alg', name]]
+    if name == 'schnorr':
+        keys = Keys()
+        public = keys.public_key_hex()
+        sign = keys.private_key.sign_schnorr
+    else:
+        from stroma.pq import PQBackend
+        if not os.getenv('STROMA_TEST_LIBOQS'):
+            pytest.skip('Native backend not configured')
+        backend = PQBackend(os.environ['STROMA_TEST_LIBOQS'], algorithm=name)
+        pair = backend.generate_signing_keypair()
+        public = pair.public_key.hex()
+        def sign(message):
+            return backend.sign(message, pair.secret_key, context=b'')
+    event = Event(kind=1418, tags=tags, pub_key=public, content='archive')
+    event.sig = sign(bytes.fromhex(event.id)).hex()
+    with pytest.raises(EventError):
+        validate_signed_event(event.data(), pq_backend=backend)
+    assert validate_signed_event(event.data(), pq_backend=backend, allow_historical=True) == name
+    event.sig = '0' * len(event.sig)
+    with pytest.raises(EventError):
+        validate_signed_event(event.data(), pq_backend=backend, allow_historical=True)
+
+
 def test_public_import_does_not_load_pq():
     subprocess.run([sys.executable, '-c',
         'import sys; import stroma; assert "stroma.pq" not in sys.modules; assert "oqs" not in sys.modules'], check=True)

@@ -6,6 +6,13 @@ or a production security certification. Existing Nostr features are unchanged.
 
 ## Installation
 
+For archived evidence, `RelayClient.query_unverified(filters, limit=100)`
+returns untrusted dictionaries, including conflicting copies. Verify each
+before use. Only for such historical checks, `validate_signed_event` accepts
+`allow_historical=True` for tagged Schnorr, untagged ML-DSA-44 and tagged
+unmarked SLH-DSA-128. This verifies the original bytes; ordinary queries,
+signing and strict verification are unchanged.
+
 The distribution is `stroma-nostr`; the Python import is `stroma`.
 
 ```sh

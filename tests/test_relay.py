@@ -57,6 +57,12 @@ async def test_publish_acknowledgement_and_query_eose() -> None:
         assert result.accepted
         assert result.message == "stored"
         assert [item.id for item in queried] == [event.id]
+        stored.insert(0, {**stored[0], 'sig': '00' * 64})
+        assert await client.query_unverified({}, limit=1) == stored[:1]
+        assert await client.query_unverified({}, limit=3) == stored
+        assert [e.sig for e in await client.query({})] == [event.sig]
+        with pytest.raises(ValueError):
+            await client.query_unverified({}, limit=0)
     finally:
         await runner.cleanup()
 

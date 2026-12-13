@@ -10,7 +10,7 @@ from .event_algorithms import (ALGORITHMS, select_algorithm, validate_signature_
                                encode_event_public_key, decode_event_public_key)
 
 
-def _payload(event):
+def _payload(event, *, legacy=False):
     if not isinstance(event, dict):
         raise EventError('event must be an object')
     for name, maximum in [('kind', 65535), ('created_at', 2**63 - 1)]:
@@ -18,7 +18,8 @@ def _payload(event):
             raise EventError(f'invalid {name}')
     if not isinstance(event.get('content'), str):
         raise EventError('content must be a string')
-    select_algorithm(event.get('pubkey'), event.get('tags'))
+    if not legacy:
+        select_algorithm(event.get('pubkey'), event.get('tags'))
     return json.dumps([0, event['pubkey'], event['created_at'], event['kind'],
                        event['tags'], event['content']], ensure_ascii=False, separators=(',', ':')).encode('utf-8')
 
@@ -32,19 +33,44 @@ def _backend(backend, algorithm):
     return selected
 
 
-def validate_signed_event(event, *, pq_backend=None):
+def _historical_algorithm(event):
+    tags, key = event.get('tags'), event.get('pubkey')
+    if not isinstance(key, str) or not isinstance(tags, list) or any(
+            not isinstance(tag, list) or not all(isinstance(v, str) for v in tag) for tag in tags):
+        return None
+    declarations = [tag for tag in tags if tag and tag[0] == 'alg']
+    if not declarations and len(key) == 2624:
+        return 'ML-DSA-44'
+    if len(key) == 64 and len(declarations) == 1 and len(declarations[0]) == 2:
+        name = declarations[0][1]
+        if name in ALGORITHMS and ALGORITHMS[name].public_bytes == 32:
+            return name
+    return None
+
+
+def validate_signed_event(event, *, pq_backend=None, allow_historical=False):
     """Verify a raw signed event and return its algorithm, or raise EventError.
 
     No time-of-arrival, payload meaning, trust, or relay acceptance policy is
     applied. PQ verification requires an explicitly provisioned backend.
+    Historical verification permits retired encodings only for archived evidence.
     """
     try:
-        payload = _payload(event)
-        algorithm = validate_signature_shape(event.get('pubkey'), event.get('sig'), event.get('tags'))
+        historical = _historical_algorithm(event) if allow_historical and isinstance(event, dict) else None
+        payload = _payload(event, legacy=bool(historical))
+        if historical:
+            algorithm = historical
+            # Validate shape with current helpers, but hash the original signed bytes.
+            wire = encode_event_public_key(event['pubkey'], algorithm)
+            tags = [] if algorithm == 'schnorr' else [['alg', algorithm]]
+            validate_signature_shape(wire, event.get('sig'), tags)
+        else:
+            algorithm = validate_signature_shape(event.get('pubkey'), event.get('sig'), event.get('tags'))
+            wire = event['pubkey']
         digest = hashlib.sha256(payload).hexdigest()
         if event.get('id') != digest:
             raise EventError('id does not match serialized event')
-        message, signature, public = bytes.fromhex(digest), bytes.fromhex(event['sig']), decode_event_public_key(event['pubkey'], algorithm)
+        message, signature, public = bytes.fromhex(digest), bytes.fromhex(event['sig']), decode_event_public_key(wire, algorithm)
         if algorithm == 'schnorr':
             valid = PublicKeyXOnly(public).verify(signature, message)
         else:

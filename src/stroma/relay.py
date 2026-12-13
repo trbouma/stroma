@@ -65,7 +65,13 @@ class RelayClient:
         request_filters = [filters] if isinstance(filters, dict) else list(filters)
         return await self._operate(filters=request_filters)
 
-    async def _operate(self, *, event_data=None, filters=None):
+    async def query_unverified(self, filters: dict[str, Any], *, limit: int) -> list[dict]:
+        """Bounded raw candidates for explicit verification. Never trust returned IDs."""
+        if type(limit) is not int or not 1 <= limit <= 500:
+            raise ValueError("candidate limit must be 1..500")
+        return await self._operate(filters=[filters], candidate_limit=limit)
+
+    async def _operate(self, *, event_data=None, filters=None, candidate_limit=None):
         """One connection, at most one AUTH proof and one operation retry.
 
         Explicit require_auth gates the first operation, including broad queries
@@ -75,6 +81,7 @@ class RelayClient:
         operation_id = event_data["id"] if event_data is not None else subscription_id
         timeout = aiohttp.ClientTimeout(total=self.timeout)
         events: dict[str, Event] = {}
+        candidates = []
         auth_id = None
         challenge = None
         authenticated = False
@@ -105,6 +112,7 @@ class RelayClient:
                                 subscription_id = secrets.token_hex(8)
                                 operation_id = subscription_id
                                 events.clear()
+                                candidates.clear()
                                 await websocket.send_json(["REQ", subscription_id, *filters])
                             else:
                                 await websocket.send_json(["EVENT", event_data])
@@ -190,6 +198,13 @@ class RelayClient:
                                 raise RelayRejectedError(f"Relay {self.url} rejected operation: {reason}")
                             if event_data is None and not waiting_retry:
                                 if data[0] == "EVENT" and len(data) >= 3:
+                                    if candidate_limit is not None:
+                                        if isinstance(data[2], dict):
+                                            candidates.append(data[2])
+                                        if len(candidates) >= candidate_limit:
+                                            await websocket.send_json(["CLOSE", subscription_id])
+                                            return candidates
+                                        continue
                                     event = Event.load(data[2], validate=True)
                                     if event is not None:
                                         events[event.id] = event
@@ -197,6 +212,8 @@ class RelayClient:
                                     if auth_id and not authenticated:
                                         continue
                                     await websocket.send_json(["CLOSE", subscription_id])
+                                    if candidate_limit is not None:
+                                        return candidates
                                     return sorted(events.values(), key=lambda event: (event.created_at, event.id))
         except TimeoutError as exc:
             if waiting_retry or (auth_id and not authenticated) or (self.require_auth and not authenticated):
