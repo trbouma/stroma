@@ -41,8 +41,9 @@ The governing rule is:
 
 The optional [PQ backend](../website/post-quantum-backend.md) provides experimental
 ML-DSA-44/65/87, pure SLH-DSA, and ML-KEM-768 primitives. The shared NIP-PQ draft selector
-validates signed `alg` declarations while preserving untagged Schnorr/ML-DSA-44
-inference. Public `sign_pq_event` and `validate_signed_event` functions own generic
+requires signed `alg` declarations for PQ and forbids them on Schnorr.
+SLH-DSA-128 uses a 33-byte marked wire key, distinct from the primitive's raw
+32-byte key. Public `sign_pq_event` and `validate_signed_event` functions own generic
 event hashing and signature verification. `Event.sign_pq()` and backend-enabled
 validation are explicit opt-ins; standard `Event.sign()` remains Schnorr-only.
 Relay admission policy, witness receipt schemas, authorization, and key files

@@ -52,13 +52,14 @@ def test_native_pq_event_round_trip(backend):
     assert loaded.is_valid(pq_backend=backend)
     assert not loaded.is_valid()
     assert loaded.calculate_id() == event['id']
-    if backend.algorithm == 'ML-DSA-44':
-        assert event['tags'] == original['tags']
-    else:
-        assert event['tags'][-1] == ['alg', backend.algorithm]
-        # Never infer SLH-DSA from key length (128-bit sets overlap Schnorr).
-        with pytest.raises(EventError):
-            validate_signed_event(dict(event, tags=original['tags']), pq_backend=backend)
+    assert event['tags'][-1] == ['alg', backend.algorithm]
+    with pytest.raises(EventError):
+        validate_signed_event(dict(event, tags=original['tags']), pq_backend=backend)
+    if backend.algorithm.startswith('SLH-DSA-') and len(pair.public_key) == 32:
+        assert event['pubkey'] == '00' + pair.public_key.hex()
+        for public in (pair.public_key.hex(), '01' + pair.public_key.hex()):
+            with pytest.raises(EventError):
+                validate_signed_event(dict(event, pubkey=public), pq_backend=backend)
     with pytest.raises(EventError):
         validate_signed_event(event)
     for update in ({'content': 'tampered'}, {'sig': '00' * (len(event['sig']) // 2)},

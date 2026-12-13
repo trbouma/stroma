@@ -36,7 +36,12 @@ and local persistence. Blossom support is a client transport, not a storage serv
 The experimental `stroma.pq` adapter supports ML-DSA-44/65/87, all twelve
 pure SLH-DSA SHA2/SHAKE parameter sets, and ML-KEM-768.
 The shared `stroma.event_algorithms` selector supports signed `alg` tags while
-preserving untagged Schnorr/ML-DSA-44 inference.
+requiring a declaration for every PQ event and forbidding it on Schnorr events.
+SLH-DSA-128 uses `00` plus its 32-byte key on the event wire; primitive APIs
+still use raw keys. `sign_pq_event` takes a raw key and adds the marker itself.
+`encode_event_public_key` and `decode_event_public_key` expose that conversion.
+Earlier untagged ML-DSA, tagged Schnorr, and unmarked SLH-DSA-128 events are
+not accepted by the revised validator. Stored signed events must not be rewritten.
 Public `sign_pq_event` and `validate_signed_event` APIs now own generic PQ event
 construction and verification. `Event.sign_pq()` and explicit
 `Event.is_valid(pq_backend=...)` / `Event.load(..., validate=True, pq_backend=...)`

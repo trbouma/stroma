@@ -66,9 +66,9 @@ Build additional schemes with
 ## Signed event algorithm selection
 
 `stroma.event_algorithms.select_algorithm(pubkey, tags)` implements the NIP-PQ
-draft rule shared by PQRelay and Spurline. With no `alg` tag, only exact 32-byte
-Schnorr and 1,312-byte ML-DSA-44 public keys are inferred. A present tag must be
-exactly `["alg", name]`, occur once, and name `schnorr`, `ML-DSA-44`,
+draft rule used by event adapters. With no `alg` tag, only exact 32-byte
+Schnorr wire keys are accepted. Schnorr events must not carry `alg`.
+A PQ tag must be exactly `["alg", name]`, occur once, and name `ML-DSA-44`,
 `ML-DSA-65`, `ML-DSA-87`, or an SLH-DSA name below. Its key/signature sizes must match. No fallback is
 allowed for unknown, malformed, duplicate or mismatched declarations.
 
@@ -76,8 +76,9 @@ allowed for unknown, malformed, duplicate or mismatched declarations.
 encoding and size. These helpers do not verify cryptographic signatures or
 authorize a key. Event adapters must recompute the event ID and verify the
 selected signature over its raw bytes with an empty context. The tag
-is covered by the unchanged canonical event serialization. Existing untagged
-events and IDs remain valid; do not rewrite stored events to add tags.
+is covered by the canonical event serialization. Earlier untagged ML-DSA-44,
+tagged Schnorr and unmarked SLH-DSA-128 experimental events are not accepted
+under this revision. Do not rewrite stored events to add tags or key markers.
 
 Default `Event.sign()` and validation remain Schnorr-only. Generic PQ event
 construction and verification are now public opt-in APIs, separate from the
@@ -103,8 +104,9 @@ assert event is not None and event.is_valid(pq_backend=backend)
 
 `sign_pq_event` returns a new dictionary and never mutates its input. Public keys
 are lowercase hex, private keys are bytes, and the explicitly supplied backend
-selects the signing algorithm. Untagged ML-DSA-44 remains untagged. ML-DSA-65/87
-and all SLH-DSA profiles get their required tag when none is present. Existing tags are never rewritten;
+selects the signing algorithm. All PQ profiles get their required tag when none
+is present. The input public key is raw; SLH-DSA-128 gains its `00` wire marker
+before event hashing. Existing tags are never rewritten;
 conflicting or malformed declarations fail. The generated signature is verified
 before return, catching mismatched public/private keys.
 
@@ -156,7 +158,15 @@ key still selects Schnorr; signature size does not override this rule. The
 unchanged canonical event ID includes the tag. Sign its raw 32 digest bytes
 with pure SLH-DSA and an empty context, not the hexadecimal ID, serialized JSON,
 HashSLH-DSA, or an application-selected context. Verification follows the same
-profile. Existing Schnorr/ML-DSA events and defaults are unchanged.
+profile. The size table above describes primitive keys. On the event wire all
+four 128-bit SLH-DSA profiles use a 33-byte key: `00` followed by the raw 32-byte
+key. Hash the marked key as part of the event, removing its marker only for
+cryptographic verification. The 192/256 profiles keep their raw wire sizes.
+
+Public `encode_event_public_key(raw_hex, algorithm)` and
+`decode_event_public_key(wire_hex, algorithm)` provide strict conversions;
+the decoder returns raw bytes. Key generation and primitive signing/verification
+continue to use raw keys. No key material or signed historical event is migrated.
 
 ```python
 backend = PQBackend('/absolute/path/to/liboqs.dylib', algorithm='SLH-DSA-SHA2-128f')

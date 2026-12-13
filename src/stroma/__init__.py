@@ -14,6 +14,7 @@ from .errors import (
 )
 from .events import Event, EventTags
 from .event_signing import sign_pq_event, validate_signed_event
+from .event_algorithms import encode_event_public_key, decode_event_public_key
 from .fips import fips_ipv6_address
 from .keys import Keys
 from .nip19 import Entities, UnknownEntity
@@ -25,6 +26,8 @@ from .signing import BasicKeySigner, Signer
 from .compat import Client, ClientPool, DeduplicateAcceptor, util_funcs
 
 __all__ = [
+    "encode_event_public_key",
+    "decode_event_public_key",
     "sign_pq_event",
     "validate_signed_event",
     "CURVE_ORDER",

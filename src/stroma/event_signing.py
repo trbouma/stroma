@@ -6,7 +6,8 @@ import json
 from coincurve import PublicKeyXOnly
 
 from .errors import EventError
-from .event_algorithms import ALGORITHMS, select_algorithm, validate_signature_shape
+from .event_algorithms import (ALGORITHMS, select_algorithm, validate_signature_shape,
+                               encode_event_public_key, decode_event_public_key)
 
 
 def _payload(event):
@@ -43,7 +44,7 @@ def validate_signed_event(event, *, pq_backend=None):
         digest = hashlib.sha256(payload).hexdigest()
         if event.get('id') != digest:
             raise EventError('id does not match serialized event')
-        message, signature, public = bytes.fromhex(digest), bytes.fromhex(event['sig']), bytes.fromhex(event['pubkey'])
+        message, signature, public = bytes.fromhex(digest), bytes.fromhex(event['sig']), decode_event_public_key(event['pubkey'], algorithm)
         if algorithm == 'schnorr':
             valid = PublicKeyXOnly(public).verify(signature, message)
         else:
@@ -60,8 +61,8 @@ def validate_signed_event(event, *, pq_backend=None):
 def sign_pq_event(event, *, public_key, secret_key, backend):
     """Return a signed copy using backend.algorithm; inputs are never mutated.
 
-    Public keys are lowercase hex; secrets are bytes. Untagged ML-DSA-44 stays
-    untagged. Other PQ algorithms get a required tag only when none exists.
+    Input public keys are raw lowercase hex; secrets are bytes. SLH-DSA-128
+    gains its wire marker. All PQ algorithms get a tag when none exists.
     Existing declarations are authoritative and never rewritten or downgraded.
     """
     try:
@@ -73,14 +74,14 @@ def sign_pq_event(event, *, public_key, secret_key, backend):
         if not isinstance(event, dict):
             raise EventError('event must be an object')
         data = deepcopy(event)
-        data['pubkey'] = public_key
+        data['pubkey'] = encode_event_public_key(public_key, algorithm)
         tags = data.get('tags')
         if (not isinstance(tags, list) or any(not isinstance(tag, list)
                 or any(not isinstance(value, str) for value in tag) for tag in tags)):
             raise EventError('tags must be arrays of strings')
-        if algorithm != 'ML-DSA-44' and not any(tag and tag[0] == 'alg' for tag in tags):
+        if not any(tag and tag[0] == 'alg' for tag in tags):
             tags.append(['alg', algorithm])
-        if select_algorithm(public_key, tags) != algorithm:
+        if select_algorithm(data['pubkey'], tags) != algorithm:
             raise EventError('alg tag does not match signing algorithm')
         data['id'] = hashlib.sha256(_payload(data)).hexdigest()
         data['sig'] = backend.sign(bytes.fromhex(data['id']), secret_key, context=b'').hex()
